@@ -1,0 +1,17 @@
+[gd_scene format=3 uid="uid://dfvw6b1fllvbh"]
+
+[ext_resource type="Script" uid="uid://donpijckvu1mj" path="res://tongue.gd" id="1_sc3er"]
+[ext_resource type="Texture2D" uid="uid://d1i24jr4wpvrh" path="res://assets/images/Red-Circle-Transparent.png" id="1_vu47e"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_h3wsx"]
+radius = 5.0
+
+[node name="Tongue" type="CharacterBody2D" unique_id=259799547]
+script = ExtResource("1_sc3er")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1236403905]
+scale = Vector2(0.02, 0.02)
+texture = ExtResource("1_vu47e")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1709392953]
+shape = SubResource("CircleShape2D_h3wsx")
