@@ -34,39 +34,3 @@ func _physics_process(delta: float) -> void:
 	elif direction == -1.0:
 		animated_sprite_2d.flip_h = true
 		
-func _ready() -> void:
-	tongue_line.visible = false
-	tongue_line.width = 6.0
-	tongue_line.default_color = Color(1.0, 0.4, 0.6)
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("shoot_tongue"): 
-		shoot_tongue()
-		
-func shoot_tongue() -> void:
-	
-	if animated_sprite_2d.flip_h:
-		tongue_cast.target_position = Vector2(-TONGUE_RANGE, 0)
-	else:
-		tongue_cast.target_position = Vector2(TONGUE_RANGE, 0)
-		
-	tongue_cast.force_raycast_update()
-	
-	tongue_line.clear_points()
-	tongue_line.add_point(Vector2.ZERO) 
-	
-	if tongue_cast.is_colliding():
-		
-		var hit_point = tongue_cast.get_collision_point()
-		tongue_line.add_point(tongue_line.to_local(hit_point))
-		
-		var collider = tongue_cast.get_collider()
-		print("Tongue hit: ", collider.name)
-	else:
-		
-		tongue_line.add_point(tongue_cast.target_position)
-		
-	tongue_line.visible = true
-	
-	# 4. Hide the tongue line quickly after 0.15 seconds (retract effect)
-	await get_tree().create_timer(0.15).timeout
-	tongue_line.visible = false

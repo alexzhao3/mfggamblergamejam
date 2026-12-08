@@ -2,6 +2,7 @@
 
 [ext_resource type="Texture2D" uid="uid://dwbx305th1dfu" path="res://assets/images/player/frog_spritesheets/frog_green_spritesheet.png" id="1_4flbx"]
 [ext_resource type="Script" uid="uid://bm7yjhp6qox5w" path="res://scripts/player.gd" id="1_g2els"]
+[ext_resource type="Script" uid="uid://dumhast0bw40d" path="res://scenes/tongue_line.gd" id="3_qhqgy"]
 
 [sub_resource type="AtlasTexture" id="AtlasTexture_4flbx"]
 atlas = ExtResource("1_4flbx")
@@ -90,4 +91,7 @@ shape = SubResource("RectangleShape2D_h3wsx")
 [node name="TongueCast" type="RayCast2D" parent="." unique_id=1657776806]
 
 [node name="TongueLine" type="Line2D" parent="." unique_id=1122985446]
+points = PackedVector2Array(0, 44, 0, 0)
+width = 5.0
 default_color = Color(0.81579626, 0.08462613, 0.24258628, 1)
+script = ExtResource("3_qhqgy")
