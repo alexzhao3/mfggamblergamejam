@@ -1,82 +1,140 @@
 extends CharacterBody2D
+@onready var jump_sound: AudioStreamPlayer = $JumpSound
 @onready var animated_sprite_2d: AnimatedSprite2D = $AnimatedSprite2D
-@onready var tongue_line: Line2D = $TongueLine
 @onready var tongue_cast: RayCast2D = $TongueCast
 
-const TONGUE_RANGE := 400.0
-const EXTEND_TIME := 0.08
-const RETRACT_TIME := 0.08
-const SPEED = 300.0
-const JUMP_VELOCITY=-800
+const SPEED := 300.0
+const JUMP_VELOCITY := -800.0
+const SWING_PUMP_FORCE := 500.0
+const MAX_SWING_SPEED := 950.0
+const REEL_SPEED := 420.0
+const MIN_ROPE_LENGTH := 40.0
+const REEL_PULL_FORCE := 1400.0
+const FALL_Y_LIMIT := 900.0 # Set this just below the bottom of your map
 
-var is_extending := false
+var is_swinging := false
+var swing_anchor := Vector2.ZERO
+var rope_length := 0.0
+
+var last_safe_pos := Vector2.ZERO
+var has_safe_pos := false
+
+func _ready() -> void:
+	tongue_cast.ground_launched.connect(_on_tongue_ground_launched)
+	tongue_cast.latched_to_surface.connect(_on_tongue_latched)
+	tongue_cast.released.connect(_on_tongue_released)
+
+	last_safe_pos = global_position
+	has_safe_pos = true
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			tongue_cast.shoot_toward_mouse()
+		else:
+			tongue_cast.release_tongue()
 
 func _physics_process(delta: float) -> void:
-	
-	if velocity.x > 1 or velocity.x < 1:
+	var direction := Input.get_axis("left", "right")
+
+	if is_swinging:
+		_handle_swing_physics(delta, direction)
+	else:
+		_handle_normal_movement(delta, direction)
+
+	move_and_slide()
+
+	if is_on_floor():
+		last_safe_pos = global_position + Vector2(0.0, -8.0)
+		has_safe_pos = true
+
+	if global_position.y > FALL_Y_LIMIT:
+		_respawn_at_safe_ground()
+
+	_update_animations(direction)
+
+func _handle_normal_movement(delta: float, direction: float) -> void:
+	if not is_on_floor():
+		velocity += get_gravity() * delta
+
+	if Input.is_action_just_pressed("jump") and is_on_floor():
+		velocity.y = JUMP_VELOCITY
+
+	if direction != 0:
+		if not is_on_floor() and abs(velocity.x) > SPEED and sign(velocity.x) == sign(direction):
+			velocity.x = move_toward(velocity.x, direction * SPEED, 400.0 * delta)
+		else:
+			velocity.x = direction * SPEED
+	else:
+		var friction := SPEED if is_on_floor() else 250.0 * delta
+		velocity.x = move_toward(velocity.x, 0.0, friction)
+
+func _handle_swing_physics(delta: float, direction: float) -> void:
+	velocity += get_gravity() * delta
+
+	var to_anchor := swing_anchor - tongue_cast.global_position
+	var dist := to_anchor.length()
+
+	var is_reeling: bool = Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or Input.is_action_pressed("ui_up")
+	if is_reeling and dist > 0.0:
+		rope_length = max(MIN_ROPE_LENGTH, rope_length - REEL_SPEED * delta)
+		var reel_dir := to_anchor / dist
+		velocity += reel_dir * REEL_PULL_FORCE * delta
+
+	if dist > 0.0:
+		var rope_dir := to_anchor / dist
+		var tangent := Vector2(-rope_dir.y, rope_dir.x)
+
+		if direction != 0:
+			velocity += tangent * direction * SWING_PUMP_FORCE * delta
+
+		if dist > rope_length:
+			var radial_speed := velocity.dot(rope_dir)
+			if radial_speed < 0:
+				velocity -= rope_dir * radial_speed
+			velocity += rope_dir * (dist - rope_length) * 15.0
+
+	velocity = velocity.limit_length(MAX_SWING_SPEED)
+
+	if Input.is_action_just_pressed("jump"):
+		tongue_cast.release_tongue()
+		velocity.y = min(velocity.y, JUMP_VELOCITY * 0.8)
+
+func _update_animations(direction: float) -> void:
+	if not is_on_floor():
+		animated_sprite_2d.animation = "jumping"
+	elif abs(velocity.x) > 1.0:
 		animated_sprite_2d.animation = "running"
 	else:
 		animated_sprite_2d.animation = "idle"
-		
-		
-	if not is_on_floor():
-		velocity += get_gravity() * delta
-		animated_sprite_2d.animation = "jumping"
-		
-	if Input.is_action_just_pressed("jump") and is_on_floor():
-		velocity.y= JUMP_VELOCITY
-		
-		
-	var direction := Input.get_axis("left", "right")
-	if direction:
-		velocity.x = direction * SPEED
-	else:
-		velocity.x = move_toward(velocity.x, 0, SPEED)
 
-	move_and_slide()
-	
-	if direction == 1.0:
+	if direction > 0:
 		animated_sprite_2d.flip_h = false
-	elif direction == -1.0:
+		tongue_cast.position.x = abs(tongue_cast.position.x)
+	elif direction < 0:
 		animated_sprite_2d.flip_h = true
-		
+		tongue_cast.position.x = -abs(tongue_cast.position.x)
 
-func extend_tongue() -> void:
-	if is_extending:
+func _respawn_at_safe_ground() -> void:
+	if not has_safe_pos:
 		return
-	is_extending = true
+	tongue_cast.release_tongue()
+	is_swinging = false
+	velocity = Vector2.ZERO
+	global_position = last_safe_pos
 
-	# 1. Direction from the mouth toward the mouse cursor
-	var mouse_local := to_local(get_global_mouse_position())
-	var dir := mouse_local.normalized()
-	if dir == Vector2.ZERO:
-		dir = Vector2.RIGHT
+func _on_tongue_ground_launched(launch_velocity: Vector2) -> void:
+	is_swinging = false
+	velocity = launch_velocity
 
-	var end_point := dir * TONGUE_RANGE
+func _on_tongue_latched(anchor: Vector2) -> void:
+	is_swinging = true
+	swing_anchor = anchor
+	rope_length = tongue_cast.global_position.distance_to(anchor)
 
-	# Optional: stop early if raycast hits a surface
-	if tongue_cast:
-		tongue_cast.target_position = end_point
-		tongue_cast.force_raycast_update()
-		if tongue_cast.is_colliding():
-			end_point = to_local(tongue_cast.get_collision_point())
-
-	# 2. Start line at mouth (0, 0) with a second point that animates outward
-	tongue_line.clear_points()
-	tongue_line.add_point(Vector2.ZERO)
-	tongue_line.add_point(Vector2.ZERO)
-	tongue_line.visible = true
-
-	# 3. Animate tip quickly out to end_point, then back to Vector2.ZERO
-	var tween := create_tween()
-	tween.tween_method(func(pos: Vector2) -> void:
-		tongue_line.set_point_position(1, pos)
-	, Vector2.ZERO, end_point, EXTEND_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-
-	tween.tween_method(func(pos: Vector2) -> void:
-		tongue_line.set_point_position(1, pos)
-	, end_point, Vector2.ZERO, RETRACT_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-
-	await tween.finished
-	tongue_line.visible = false
-	is_extending = false
+func _on_tongue_released() -> void:
+	is_swinging = false
+	if animated_sprite_2d.flip_h:
+		tongue_cast.position.x = -abs(tongue_cast.position.x)
+	else:
+		tongue_cast.position.x = abs(tongue_cast.position.x)
