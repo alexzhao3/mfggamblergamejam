@@ -48,7 +48,8 @@ shoot_tongue={
 [physics]
 
 3d/physics_engine="Jolt Physics"
-2d/default_gravity=1500.0
+2d/default_gravity=2000.0
+2d/solver/contact_max_separation=0.0
 
 [rendering]
 

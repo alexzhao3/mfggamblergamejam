@@ -1,11 +1,12 @@
 extends RayCast2D
 
 @onready var tongue_line: Line2D = $TongueLine
+@onready var hit_sound: AudioStreamPlayer = $HitSound
 
-const TONGUE_RANGE := 1800.0
-const TONGUE_SPEED := 3400.0
-const RETRACT_SPEED := 3800.0
-const GROUND_LAUNCH_FORCE := 950.0
+const TONGUE_RANGE := 1500
+const TONGUE_SPEED := 3000
+const RETRACT_SPEED := 1500
+const GROUND_LAUNCH_FORCE := 820
 const SNAP_DISTANCE := 6.0
 
 enum State { IDLE, EXTENDING, LATCHED, RETRACTING }
@@ -28,7 +29,8 @@ signal released
 
 func _ready() -> void:
 	enabled = true
-	collide_with_areas = true
+	exclude_parent = true
+	collide_with_areas = false
 	collide_with_bodies = true
 	tongue_line.visible = false
 	tongue_line.clear_points()
@@ -70,7 +72,7 @@ func _physics_process(delta: float) -> void:
 				tongue_line.set_point_position(1, current_tip_local)
 
 func shoot_toward_mouse() -> void:
-	if state != State.IDLE:
+	if state == State.EXTENDING or state == State.LATCHED:
 		return
 
 	var mouse_global := get_global_mouse_position()
@@ -107,6 +109,8 @@ func _on_tip_reached_target() -> void:
 		state = State.RETRACTING
 		return
 
+	_play_hit_sound()
+
 	var is_sticky_only: bool = _collider_has_layer(pending_collider, 2) or (pending_collider is Node and pending_collider.is_in_group("sticky"))
 	var shot_down_into_floor: bool = pending_hit_normal.y < -0.5 and world_shot_dir.y > 0.3
 
@@ -122,6 +126,11 @@ func _on_tip_reached_target() -> void:
 
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			release_tongue()
+
+func _play_hit_sound() -> void:
+	if hit_sound and hit_sound.stream:
+		hit_sound.pitch_scale = randf_range(0.94, 1.06)
+		hit_sound.play()
 
 func release_tongue() -> void:
 	if state == State.LATCHED:
